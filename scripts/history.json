@@ -1,0 +1,31 @@
+{
+  "prototype-v1.0": {
+    "commit": "f16b178da10feb7c94a5e251b75112af82f7fcb1",
+    "files": {
+      "AI-HUB-DJI-v1.0-x64.zip": "1cc41c1e9ece817fe06c64434e52489ac6207d1c629a6f402bc42b8b74e6296d"
+    }
+  },
+  "starter-v0.1": {
+    "commit": "2c7e0320f6265a6f52c47f5135c219002be93d1a",
+    "files": {}
+  },
+  "v0.1.0": {
+    "commit": "1b597d3ea687b9a23fa243a898588d8b813a2b36",
+    "files": {}
+  },
+  "v0.1.1": {
+    "commit": "e462857a5a9ae5b7619235ff46efe536cc276361",
+    "files": {
+      "AI-HUB-DJI-v0.1.1-Source.zip": "54487fca8d98464d0bcb5260365aec271311ff0dd9e03576160b0facdc85a17d",
+      "AI-HUB-DJI-v0.1.1-Win-x64.zip": "67463d4d758afec5bad8eb5eaba2611b63c5d1f06a985db55803fdebf5774d8c"
+    }
+  },
+  "v0.1.2": {
+    "commit": "baf1f18349306429e43e87215b82334723c592df",
+    "files": {
+      "AI-HUB-DJI-v0.1.2-Source.zip": "0564c1df1e48cc174e93e9795323ffe0d83a09874765d0953db0521cc9979b19",
+      "AI-HUB-DJI-v0.1.2-Win-x64.zip": "290fa1baa77605a10dd8aee60221ee2a0e4715c97dc3d9f19da2f0cb4ec09be9",
+      "AI-HUB-DJI-v0.1.2-Models.png": "93b3a643a06c79e7f204c0a16d9f175a0b01da82c5f0e8dd981ff8306ed901b4"
+    }
+  }
+}

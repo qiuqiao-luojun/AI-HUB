@@ -2,6 +2,10 @@
 
 这是面向研发人员的个人工作记录与日报应用。可直接试用本地模板，或通过经公司批准的模型接口生成草稿及询问分身。
 
+[下载各版本](https://github.com/qiuqiao-luojun/AI-HUB/releases) · [发布流程](docs/GitHub.md)
+
+![模型库](docs/UI/settings.png)
+
 ## 首次体验
 
 1. Windows x64 包请完整解压。双击 Hub.Desktop.exe，保留 _dotnet、runtimes 和 DLL 文件。
