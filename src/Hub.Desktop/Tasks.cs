@@ -19,6 +19,7 @@ public partial class MainWindow
         list.Children.Add(Cols("*,Auto",8,T("本次授权资料",16,Ink,true),count));
         list.Children.Add(T("勾选仅对本次任务有效。未选资料不会交给起草器。",13,Muted));
         if(rows.Length==0)list.Children.Add(Empty("这一天还没有记录","添加资料后即可选择。",Btn("＋ 新建记录",()=>Edit(null))));
+        if((page==2||remote)&&Ready)list.Children.Add(T("模型范围 · "+state.Target.Provider+" / "+state.Target.Model+"，只可选用分身与模型共同允许的类型。",13,Blue));
         if(rows.Any(x=>!Me.Allowed.Contains(x.Type)))list.Children.Add(Btn("设置分身权限",EditPersona));
         foreach(var r in rows){list.Children.Add(Rule());list.Children.Add(RecordRow(r,true));}
         return Panel(list);
@@ -26,15 +27,15 @@ public partial class MainWindow
     void Reports()
     {
         Body.Children.Add(Dates());
-        var choices=Choice(Ready?["本地模板",state.Target.Model]:["本地模板"],Ready&&remote?1:0);
+        var choices=Choice(ReportReady?["本地模板",state.Target.Model]:["本地模板"],ReportReady&&remote?1:0);
         var effect=T("",13,Muted);
-        void Changed(){remote=Ready&&choices.SelectedIndex==1;effect.Text=remote?"确认后仅向已配置的接口发送本次资料。":"按类型在本机整理原文，不调用 AI。";}
-        choices.SelectionChanged+=(_,_)=>Changed();Changed();
+        void Changed(){remote=ReportReady&&choices.SelectedIndex==1;effect.Text=remote?"确认后仅向已配置的接口发送本次资料。":"按类型在本机整理原文，不调用 AI。";}
+        choices.SelectionChanged+=(_,_)=>{Changed();selected.Clear();Draw();};Changed();
         var go=Btn("预览并授权  →",()=>Generate(false),1);
         go.HorizontalAlignment=HorizontalAlignment.Stretch;
         var options=Stack(14,T("生成日报",17,Ink,true),Field("起草方式",choices),effect,go,Rule(),
             T("结果为草稿。需本人确认后保存或复制，不会自动提交 OA。",13,Muted));
-        if(!Ready&&!Demo)options.Children.Add(Btn(Me.CanSend?"配置模型":"允许分身调用模型",()=>{if(Me.CanSend)Go(4);else EditPersona();},2));
+        if(!ReportReady&&!Demo)options.Children.Add(Btn(Me.CanSend?"配置模型日报权限":"允许分身调用模型",()=>{if(Me.CanSend)Go(4);else EditPersona();},2));
         var saved=state.Reports.Where(x=>x.Project==Me.Project).OrderByDescending(x=>x.Day).ToArray();
         var history=Stack(13,T($"历史草稿   {saved.Length}",16,Ink,true));
         foreach(var r in saved){
@@ -53,7 +54,7 @@ public partial class MainWindow
         Body.Children.Add(Dates());
         var panel=Stack(13,T("询问分身",17,Ink,true));
         if(Demo)panel.Children.Add(T("示例空间仅支持本地日报。",13,Muted));
-        else if(!Ready)panel.Children.Add(Stack(9,T(Me.CanSend?"请先配置公司模型。":"请在分身设置中允许使用公司模型。",14,Muted),
+        else if(!ChatReady)panel.Children.Add(Stack(9,T(Me.CanSend?"请在模型设置中启用「分身问答」。":"请在分身设置中允许使用公司模型。",14,Muted),
             Btn(Me.CanSend?"模型设置":"编辑权限",()=>{if(Me.CanSend)Go(4);else EditPersona();})));
         else{
             var input=Input(question,"例如，列出仍缺少测试证据的结论…",3000,126);
@@ -74,13 +75,13 @@ public partial class MainWindow
     {
         bool send=chat||remote;
         if(chat&&string.IsNullOrWhiteSpace(question)){await Info("请输入问题。");return;}
-        if(send&&!Ready){await Info("模型未配置或分身无调用权限。");return;}
+        if(send&&!(chat?ChatReady:ReportReady)){await Info("模型未配置或分身无调用权限。");return;}
         try{
             var task=new Review(state,day,Picked.Select(r=>r.Id),send,chat?question:"",DateTimeOffset.UtcNow);
             var review=Stack(11,T($"{Me.Name}    /    {Me.Project}    /    {day:yyyy-MM-dd}",14,Ink,true),
                 Badge(send?"一次模型请求":"仅在本地整理",send?"#97500F":Green,send?"#FFF0DE":"#E5F7F0"));
             if(send){
-                review.Children.Add(T(state.Target.Model+"\n"+ChatGateway.Endpoint(state.Target.Url).AbsoluteUri,13,Blue,true));
+                review.Children.Add(T(state.Target.Provider+"  /  "+state.Target.Model+"\n"+ChatGateway.Endpoint(state.Target).AbsoluteUri,13,Blue,true));
                 review.Children.Add(T(key==""?"未提供 API Key，仅使用无鉴权接口。":"使用本次会话的 API Key。仅向公司批准的地址发送。",13,Muted));
             }
             review.Children.Add(Scroll(Panel(T(send?ChatGateway.Instruction+"\n\n"+task.Payload:task.Content,14),14,"#F6F8FD",null),275));
@@ -107,8 +108,8 @@ public partial class MainWindow
         InvalidOperationException when ex.Message.Length<140 && ex.Message.Any(c=>c>0x3000)=>ex.Message,
         HttpRequestException=>"模型连接失败。请核对内网、服务地址和证书。未自动重试。",
         OperationCanceledException=>"调用已取消或超过 90 秒。已发出的内容无法撤回。",
-        _=>"未能完成操作。请检查服务是否支持 Chat Completions 以及所选返回格式。"};
-    async Task<string?> InvokeModel(Gateway gateway,string secret,string content)
+        _=>"未能完成操作。请检查服务与所选协议、返回格式是否匹配。"};
+    async Task<string?> InvokeModel(Gateway gateway,string secret,string content,Window? owner=null)
     {
         using var cts=new CancellationTokenSource(TimeSpan.FromSeconds(90));
         var preview=Input("等待模型回复…","",64000,210);preview.IsReadOnly=true;
@@ -116,7 +117,7 @@ public partial class MainWindow
         var w=Popup("正在请求模型",panel);
         panel.Children.Add(Btn("停止接收",()=>cts.Cancel(),3));
         w.Closing+=(_,_)=>cts.Cancel();
-        var shown=w.ShowDialog(this);
+        var shown=w.ShowDialog(owner??this);
         try{
             string value=await ChatGateway.Send(gateway,secret,content,x=>preview.Text=x,cts.Token,transport?.Invoke());
             cts.Token.ThrowIfCancellationRequested();return value;

@@ -74,11 +74,12 @@ public partial class MainWindow
         var text=T(item.Text,14); if(compact){text.MaxLines=2;text.TextTrimming=TextTrimming.CharacterEllipsis;}
         var meta=Row(10,TypeBadge(item),T(item.At.ToString("HH:mm"),12,Muted));
         if(choosing){
-            bool allowed=Me.Allowed.Contains(item.Type);
+            bool byPersona=Me.Allowed.Contains(item.Type);
+            bool allowed=byPersona && (!(page==2||remote) || (Ready && state.Target.Allows(item.Type)));
             var cb=Check("",allowed&&selected.Contains(item.Id));cb.IsEnabled=allowed;
             if(!allowed)meta.Children.Add(T("未授权",12,Muted));
             cb.IsCheckedChanged+=(_,_)=>{if(cb.IsChecked==true)selected.Add(item.Id);else selected.Remove(item.Id);UpdateCount();};
-            return Cols("Auto,*",4,cb,Stack(6,meta,allowed?text:T("请先在分身中开启此类型。",13,Muted)));
+            return Cols("Auto,*",4,cb,Stack(6,meta,allowed?text:T(byPersona?"请检查模型设置和分身调用权限。":"请先在分身中开启此类型。",13,Muted)));
         }
         return Stack(4,Cols("*,Auto",5,meta,Btn("编辑",()=>Edit(item),2)),text);
     }

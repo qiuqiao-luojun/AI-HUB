@@ -28,7 +28,9 @@ public partial class MainWindow : Window
     Workspace state=Workspace.Empty();
     Workspace? real;
     bool Demo=>real!=null;
-    string key="",search="";
+    readonly Dictionary<string,string> sessions=new();
+    string key=>sessions.GetValueOrDefault(state.Target.Id,"");
+    string search="";
     bool readError;
     int page;
     DateTime day=DateTime.Today;
@@ -39,14 +41,17 @@ public partial class MainWindow : Window
     Persona Me=>state.Person;
     Entry[] Records=>state.Entries.Where(x=>x.Project==Me.Project && x.At.Date==day).OrderByDescending(x=>x.At).ToArray();
     Entry[] Picked=>Records.Where(x=>selected.Contains(x.Id)).OrderBy(x=>x.At).ToArray();
+    bool ChatReady=>Ready && state.Target.ChatAllowed;
+    bool ReportReady=>Ready && state.Target.ReportAllowed;
     bool Ready=>!Demo && Me.CanSend && state.Target.Model.Length>0 && state.Target.Url.Length>0;
 
     static SolidColorBrush B(string c)=>new(Color.Parse(c));
     public MainWindow() : this(null){}
-    internal MainWindow(string? testFile, Func<HttpMessageHandler>? transport=null)
+    internal MainWindow(string? testFile, Func<HttpMessageHandler>? transport=null,string? testCatalog=null)
     {
         InitializeComponent();
         this.transport=transport;
+        if(testFile!=null&&transport!=null&&testCatalog!=null)packageRoot=testCatalog;
         journal=new LocalJournal(testFile??System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AI-HUB-DJI","workbench-v01","journal.db"));
         try {state=journal.Read<Workspace>()??Workspace.Empty();}
         catch {readError=true;}
@@ -154,7 +159,7 @@ public partial class MainWindow : Window
         for(int i=0;i<4;i++)Nav(i,Menu);
         Nav(4,Foot);Foot.Children.Add(Rule());
         Foot.Children.Add(Row(10,Panel(T("H",15,"#FFFFFF",true),10,"#243E78",null,10),
-            Stack(3,T("个人版   v0.1",13,Ink,true),T(Demo?"示例 · 仅内存":"本地工作空间",12,Muted))));
+            Stack(3,T("个人版   v0.1.1",13,Ink,true),T(Demo?"示例 · 仅内存":"本地工作空间",12,Muted))));
         var toggle=Btn(Demo?"退出示例":"体验示例",ToggleDemo,Demo?1:0);
         Heading.Content=Cols("*,Auto",10,Stack(3,T(Names[page],20,Ink,true),T(Me.Project,12,Muted)),
             Row(13,Badge(Demo?"●  虚构数据":Ready?"●  已配置模型":"●  离线可用",Green,"#E4F6F0"),toggle));

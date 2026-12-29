@@ -15,9 +15,35 @@ public record Entry(string Id, string Project, DateTime At, Category Type, strin
 }
 public record Persona(string Name, string Project, string Role, Category[] Allowed, bool CanSend);
 public record Report(string Id, string Project, DateTime Day, string Text, string[] Sources, string Method);
-public record Gateway(string Url, string Model, bool Stream);
+public enum ApiFormat { Chat, Responses, Messages }
+public enum RunLocation { Intranet, Local }
+public record Gateway(string Url, string Model, bool Stream)
+{
+    public string Id { get; init; } = "legacy";
+    public string Provider { get; init; } = "自定义";
+    public ApiFormat Format { get; init; }
+    public RunLocation Location { get; init; }
+    public bool ChatAllowed { get; init; }
+    public bool ReportAllowed { get; init; }
+    public int SourceMask { get; init; }
+    public bool Allows(Category type) => Enum.IsDefined(type) && (SourceMask & (1 << (int)type))!=0;
+}
 public record Workspace(Persona Person, Gateway Target, Entry[] Entries, Report[] Reports)
 {
+    public Dictionary<string,string> Installs {get;init;}=new();
+    public Gateway[] Others {get;init;}=[];
+    public Gateway[] Connections() => Target.Model.Length==0 ? Others : [Target,..Others];
+    public Workspace Choose(Gateway target)
+    {
+        var remaining=Connections().Where(x=>x.Id!=target.Id).ToArray();
+        return this with{Target=target,Others=remaining,Person=target==Target ? Person : Person with{CanSend=false}};
+    }
+    public Workspace Forget(string id)
+    {
+        var left=Connections().Where(x=>x.Id!=id).ToArray();
+        return this with{Target=left.FirstOrDefault()??Empty().Target,Others=left.Skip(1).ToArray(),
+            Person=id==Target.Id? Person with{CanSend=false}:Person};
+    }
     public static Workspace Empty() => new(new("研发助理", "个人项目", "梳理进展，区分已验证的事实与待办。", [], false),
         new("", "", true), [], []);
     public static Workspace Example()
@@ -63,9 +89,11 @@ public sealed class Review
         if (list.Distinct().Count()!=list.Length || list.Length>50) throw new InvalidOperationException("请选取 50 条以内的不同记录。");
         if (string.IsNullOrWhiteSpace(person.Project) || (remote && (!person.CanSend || string.IsNullOrWhiteSpace(target.Model) || string.IsNullOrWhiteSpace(target.Url))))
             throw new InvalidOperationException("请检查分身的模型权限和连接设置。");
+        if(remote && !(Question.Length>0 ? target.ChatAllowed : target.ReportAllowed))
+            throw new UnauthorizedAccessException("该模型没有本次用途的权限，请检查模型设置。");
         selected = list.Select(id => {
             var rows = state.Entries.Where(x=>x.Id==id).ToArray();
-            if (rows.Length!=1 || rows[0].Project!=person.Project || rows[0].At.Date!=day || !person.Allowed.Contains(rows[0].Type))
+            if (rows.Length!=1 || rows[0].Project!=person.Project || rows[0].At.Date!=day || !person.Allowed.Contains(rows[0].Type) || (remote && !target.Allows(rows[0].Type)))
                 throw new UnauthorizedAccessException("所选记录已失效，或超出当前分身权限。");
             return rows[0];
         }).ToArray();

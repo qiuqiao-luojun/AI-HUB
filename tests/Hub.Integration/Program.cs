@@ -7,7 +7,7 @@ using Avalonia;
 
 namespace Hub.Integration;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     public static int Main(string[] args)
@@ -29,6 +29,7 @@ internal static class Program
     }
     static async Task Checks()
     {
+        await More();
         var ws=Workspace.Example();
         var now=DateTimeOffset.UtcNow;
         var day=DateTime.Today;
@@ -47,7 +48,7 @@ internal static class Program
         Reject("duplicate",()=>new Review(ws,day,[id,id],false,"",now));
         Reject("edited",()=>One().Approve(ws with {Entries=[ws.Entries[0] with{Text="different"}]},true,now));
         Reject("no model permission",()=>new Review(ws,day,[id],true,"",now));
-        var target=new Gateway("https://test.invalid/v1","dummy",true);
+        var target=new Gateway("https://test.invalid/v1","dummy",true){ChatAllowed=true,ReportAllowed=true,SourceMask=31};
         var enabled=ws with{Person=ws.Person with {CanSend=true},Target=target};
         Reject("recipient changed",()=>new Review(enabled,day,[id],true,"",now)
             .Approve(enabled with{Target=target with{Model="other"}},true,now));

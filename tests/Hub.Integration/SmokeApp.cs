@@ -19,10 +19,14 @@ public sealed class SmokeApp : Application
         var root=Directory.CreateTempSubdirectory("HubUi-");
         var file=Path.Combine(root.FullName,"test.db");
         int calls=0;
+        var area=Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory,".local","UiPackages-"+Guid.NewGuid().ToString("N"))).FullName;
+        var packages=Path.Combine(area,"catalog");
+        var agent=Hub.Agents.PackageCenter.Tools.First();
+        Program.Fixture(packages,agent);
         var main=new MainWindow(file,()=>{
             calls++;
             return new Mock("application/json","{\"choices\":[{\"message\":{\"content\":\"已收到提问\"}}]}");
-        });
+        },packages);
         lifetime.MainWindow=main;
         Dispatcher.UIThread.Post(async ()=>{
             try{
@@ -57,12 +61,24 @@ public sealed class SmokeApp : Application
                 var stored=new Hub.Storage.LocalJournal(file).Read<Hub.Core.Workspace>()!;
                 if(stored.Reports.Single().Text.Contains("测试日志")&&stored.Entries.Length==1)Console.WriteLine("PASS report roundtrip");
                 else throw new Exception("Missing report");
-                var fields=main.GetVisualDescendants().OfType<TextBox>().ToArray();
+                await Click("＋  自定义接入");Snap("connection");
+                var fields=lifetime.Windows.Last().GetVisualDescendants().OfType<TextBox>().Where(x=>x.MaxLength is 500 or 120 or 2048).OrderBy(x=>x.MaxLength==500?0:x.MaxLength==120?1:2).ToArray();
                 fields[0].Text="https://test.invalid/v1";
                 fields[1].Text="mock";
                 await Task.Delay(100);
                 fields[2].Text="sentinel_secret_no_save";
-                await Click("保存设置");await Click("知道了");
+                var grant=lifetime.Windows.Last().GetVisualDescendants().OfType<CheckBox>().First(c=>c.Content as string=="分身问答");
+                grant.IsChecked=true;
+                await Click("保存并启用");Snap("activated");await Click("知道了");Snap("saved");await Click("安装中心");Snap("install");
+                if(OperatingSystem.IsWindows()){
+                    await Click("一键安装");
+                    var input=lifetime.Windows.Last().GetVisualDescendants().OfType<TextBox>().First();
+                    input.Text=Path.Combine(area,"destination");
+                    await Click("确认安装");
+                    for(int i=0;i<25&&!lifetime.Windows.Last().Title!.StartsWith("已安装");i++)await Task.Delay(80);
+                    await Click("关闭");
+                    if(!File.Exists(Path.Combine(area,"destination","codex-1.0","codex.exe")))throw new Exception("missing install");
+                }
                 await Click("我的分身");await Click("编辑分身与权限");
                 lifetime.Windows.Last().GetVisualDescendants().OfType<CheckBox>().Last().IsChecked=true;
                 await Click("保存分身");
@@ -77,6 +93,9 @@ public sealed class SmokeApp : Application
                 if(System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("sentinel_secret_no_save"))
                     throw new Exception("key written to storage");
                 Console.WriteLine("PASS cancel, approved request, in-memory credentials");
+                foreach(var path in Directory.GetFiles(area,"*",SearchOption.AllDirectories))File.Delete(path);
+                foreach(var dir in Directory.GetDirectories(area,"*",SearchOption.AllDirectories).OrderByDescending(x=>x.Length))Directory.Delete(dir);
+                Directory.Delete(area);
                 File.Delete(file);root.Delete();lifetime.Shutdown(0);
             }catch(Exception ex){Console.Error.WriteLine(ex);lifetime.Shutdown(1);}
         });
