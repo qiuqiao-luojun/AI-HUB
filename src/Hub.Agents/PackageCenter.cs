@@ -15,6 +15,7 @@ public static class PackageCenter
         new("codex","Codex CLI","codex.exe"),
         new("claude-code","Claude Code","claude.exe"),
         new("deepseek-harness","DeepSeek Harness","deepseek.exe"),
+        new("ollama","Ollama","ollama.exe"),
         new("deepseek","DeepSeek","llama-server.exe","deepseek"),
         new("qwen","通义千问","llama-server.exe","qwen"),
         new("glm","智谱 GLM","llama-server.exe","glm"),
@@ -36,7 +37,7 @@ public static class PackageCenter
            m.Sha256==null || !Regex.IsMatch(m.Sha256,@"\A[0-9a-fA-F]{64}\z"))throw new InvalidDataException();
         return m;
     }
-    static void GuardPath(string path)
+    internal static void GuardPath(string path)
     {
         if(!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\",StringComparison.Ordinal) ||
             path.StartsWith("//",StringComparison.Ordinal))throw new InvalidOperationException("请使用本机绝对路径。");

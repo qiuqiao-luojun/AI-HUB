@@ -21,7 +21,7 @@ public sealed class SmokeApp : Application
         int calls=0;
         var area=Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory,".local","UiPackages-"+Guid.NewGuid().ToString("N"))).FullName;
         var packages=Path.Combine(area,"catalog");
-        var agent=Hub.Agents.PackageCenter.Tools.First();
+        var agent=Hub.Agents.PackageCenter.Tools.Single(p=>p.Id=="qwen");
         Program.Fixture(packages,agent);
         var main=new MainWindow(file,()=>{
             calls++;
@@ -42,7 +42,7 @@ public sealed class SmokeApp : Application
                 {
                     var w=lifetime.Windows.Last();
                     var items=w.GetVisualDescendants().OfType<Button>().Where(b=>b.IsVisible&&b.IsEnabled);
-                    var button=items.First(b=>b.Content as string==name||b.GetVisualDescendants().OfType<TextBlock>().Any(t=>t.Text==name));
+                    var button=items.First(b=>b.Name==name||b.Content as string==name||b.GetVisualDescendants().OfType<TextBlock>().Any(t=>t.Text==name));
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(200);Console.WriteLine("PASS "+name);
                 }
                 Snap("home");await Click("体验示例");Snap("example");await Click("工作日报");Snap("pick");
@@ -58,6 +58,13 @@ public sealed class SmokeApp : Application
                 main.GetVisualDescendants().OfType<CheckBox>().First(x=>x.IsEnabled).IsChecked=true;
                 await Click("预览并授权  →");await Click("授权一次并生成");await Click("保存到本机");await Click("关闭");
                 await Click("模型设置");Snap("settings");
+                main.Width=940;await Task.Delay(220);Snap("compact");main.Width=1180;await Task.Delay(220);
+                await Click("本机示例");Snap("offline");await Click("关闭");
+                await Click("Group3");
+                if(main.GetVisualDescendants().OfType<Button>().Any(x=>x.Name?.StartsWith("Install_")==true))throw new Exception("API-only offers install");
+                await Click("Group0");
+                await Click("Install_custom");await Click("知道了");
+                if(OperatingSystem.IsWindows()){await Click("Install_qwen");await Click("取消");}
                 var stored=new Hub.Storage.LocalJournal(file).Read<Hub.Core.Workspace>()!;
                 if(stored.Reports.Single().Text.Contains("测试日志")&&stored.Entries.Length==1)Console.WriteLine("PASS report roundtrip");
                 else throw new Exception("Missing report");
@@ -71,13 +78,21 @@ public sealed class SmokeApp : Application
                 grant.IsChecked=true;
                 await Click("保存并启用");Snap("activated");await Click("知道了");Snap("saved");await Click("安装中心");Snap("install");
                 if(OperatingSystem.IsWindows()){
-                    await Click("一键安装");
+                    await Click("Install_qwen");
                     var input=lifetime.Windows.Last().GetVisualDescendants().OfType<TextBox>().First();
                     input.Text=Path.Combine(area,"destination");
                     await Click("确认安装");
                     for(int i=0;i<25&&!lifetime.Windows.Last().Title!.StartsWith("已安装");i++)await Task.Delay(80);
                     await Click("关闭");
-                    if(!File.Exists(Path.Combine(area,"destination","codex-1.0","codex.exe")))throw new Exception("missing install");
+                    if(!File.Exists(Path.Combine(area,"destination","qwen-1.0","model.gguf")))throw new Exception("missing install");
+                    await Click("Location_qwen");await Click("配置本机连接");
+                    var prefill=lifetime.Windows.Last().GetVisualDescendants().OfType<TextBox>().Select(t=>t.Text).ToArray();
+                    if(!prefill.Contains("qwen")||!prefill.Contains("http://127.0.0.1:8080/v1"))throw new Exception("local example settings");
+                    await Click("取消");
+                    await Click("模型库");await Click("Group1");await Click("Location_qwen");await Click("关闭");
+                    File.Delete(Path.Combine(area,"destination","qwen-1.0","model.gguf"));
+                    await Click("刷新");await Click("Group2");
+                    await Click("Install_qwen");await Click("取消");
                 }
                 await Click("我的分身");await Click("编辑分身与权限");
                 lifetime.Windows.Last().GetVisualDescendants().OfType<CheckBox>().Last().IsChecked=true;

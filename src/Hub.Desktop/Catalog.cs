@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Hub.Core;
+using Hub.Agents;
+using Avalonia.VisualTree;
 using Hub.Models;
 
 namespace Hub.Desktop;
@@ -11,21 +13,24 @@ public partial class MainWindow
     sealed record Preset(string Name,string Icon,string Color,string Caption,ApiFormat Protocol=ApiFormat.Chat,string? Tool=null);
     static readonly Preset[] Catalog=[
         new("DeepSeek","DS","#2657EC","对话与推理",ApiFormat.Chat,"deepseek"),
-        new("ChatGPT","G","#12785D","OpenAI 接口",ApiFormat.Responses),
         new("Claude","Cl","#B55331","Anthropic 接口",ApiFormat.Messages,"claude-code"),
         new("Codex","< >","#223450","编程模型接口",ApiFormat.Responses,"codex"),
+        new("ChatGPT","G","#12785D","OpenAI 接口",ApiFormat.Responses),
         new("通义千问","Q","#6747C6","Qwen 系列",ApiFormat.Chat,"qwen"),
         new("Gemini","G","#326CC5","兼容网关"),
         new("Kimi","K","#162D59","Moonshot 系列"),
         new("智谱 GLM","Z","#175FAB","GLM 系列",ApiFormat.Chat,"glm"),
         new("豆包","豆","#00867B","火山引擎兼容网关"),
         new("Llama","L","#344CC7","开放权重模型",ApiFormat.Chat,"llama"),
-        new("Ollama","O","#293543","本机已有服务"),
-        new("自定义","＋","#506683","填写服务与协议")
+        new("Ollama","O","#293543","本机推理服务",ApiFormat.Chat,"ollama"),
+        new("DeepSeek Harness","DH","#2657EC","独立 Agent",ApiFormat.Chat,"deepseek-harness"),
+        new("自定义","＋","#506683","填写服务与协议",ApiFormat.Chat,"custom")
     ];
     static readonly string[] Protocols=["Chat Completions","Responses","Claude Messages"];
     static Preset PresetFor(string name)=>Catalog.FirstOrDefault(x=>x.Name==name)??Catalog[^1];
-    int section;
+    int section,inventoryFilter;
+    string inventoryQuery="";
+    static string Component(PackageSpec item)=>item.Model!=null?"本地模型包":item.Id=="ollama"?"推理服务":item.Title;
     string? highlight;
     void Tab(int i,string? tool=null){section=i;highlight=tool;Draw();Scroller.Offset=default;}
     static Control Mark(Preset row)
@@ -46,35 +51,76 @@ public partial class MainWindow
             if(section!=i)tab.Foreground=B(Muted);
             tabs.Children.Add(tab);
         }
-        Body.Children.Add(Cols("*,Auto",6,tabs,Btn("＋  自定义接入",()=>EditGateway(Catalog[^1]))));
+        Body.Children.Add(Cols("*,Auto",6,tabs,Row(6,Btn("本机示例",LocalHelp,2),Btn("＋  自定义接入",()=>EditGateway(Catalog[^1])))));
         if(section==2){InstallerPage();return;}
         if(section==1){SavedConnections();return;}
-        var filter=Input("","搜索名称或协议",70);filter.Width=205;
-        Body.Children.Add(Cols("*,Auto",14,Stack(4,T("选择要接入的模型",20,Ink,true),
-            T("选择服务模板后填写公司分配的接口和模型 ID。仅接入 API 无需安装。",13,Muted)),filter));
-        var list=Stack(13);
+        var inventory=PackageCenter.Tools.ToDictionary(p=>p.Id,Status);
+        LocalStatus? StatusOf(Preset p)=>p.Tool==null?null:inventory[p.Tool];
+        int Group(Preset p)=>StatusOf(p) switch{null=>3,{Found:true}=>1,_=>2};
+        var filter=Input(inventoryQuery,"搜索模型、工具或协议",70);filter.Width=194;
+        var bar=Row(4);
+        var list=new Avalonia.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(-6)};
+        void ResizeCards()=>list.Columns=list.Bounds.Width<826?2:3;
+        list.SizeChanged+=(_,_)=>ResizeCards();
         void List(){
-            list.Children.Clear();var query=Val(filter);
-            var rows=Catalog.Where(p=>(p.Name+" "+p.Caption+" "+Protocols[(int)p.Protocol]+" "+p.Tool).Contains(query,StringComparison.OrdinalIgnoreCase)).ToArray();
-            if(rows.Length==0){list.Children.Add(Empty("没有匹配的模板","可使用自定义协议接入。",Btn("添加自定义连接",()=>EditGateway(Catalog[^1]))));return;}
-            for(int i=0;i<rows.Length;i+=3){
-                var cells=new List<Control>();
-                foreach(var row in rows.Skip(i).Take(3)){
+            list.Children.Clear();bar.Children.Clear();
+            var names=new[]{"全部","已安装","待安装","仅 API"};
+            for(int i=0;i<names.Length;i++){
+                int index=i;
+                int count=Catalog.Count(p=>index==0||Group(p)==index);
+                var button=Btn(names[i]+" "+count,()=>{inventoryFilter=index;List();},inventoryFilter==i?0:2);
+                button.Name="Group"+i;
+                button.Padding=new Thickness(9,5);
+                if(inventoryFilter!=i)button.Foreground=B(Muted);
+                bar.Children.Add(button);
+            }
+            var rows=Catalog.Where(p=>(inventoryFilter==0||Group(p)==inventoryFilter)&&
+                (p.Name+" "+p.Caption+" "+Protocols[(int)p.Protocol]+" "+p.Tool+" "+StatusOf(p)?.Item.Title)
+                .Contains(inventoryQuery,StringComparison.OrdinalIgnoreCase)).ToArray();
+            if(rows.Length==0){list.Children.Add(Empty("没有匹配的项目","试试其他名称或切换安装状态。",Btn("显示全部",()=>{inventoryFilter=0;inventoryQuery="";filter.Text="";List();})));return;}
+            foreach(var row in rows){
+                    var status=StatusOf(row);
+                    bool agentOnly=row.Tool=="deepseek-harness";
                     var n=state.Connections().Count(g=>g.Provider==row.Name);
-                    var open=Btn("配置  ›",()=>EditGateway(row),2);
-                    var label=n==0?T(Protocols[(int)row.Protocol],12,Muted):T($"已保存 {n} 个连接",12,Green,true);
-                    var box=Panel(Stack(10,Brand(row),Cols("*,Auto",2,label,open)),15);
+                    var subtitle=status==null?Protocols[(int)row.Protocol]:agentOnly?"独立 Agent":Component(status.Item);
+                    var badge=StateBadge(status);
+                    var heading=Cols("*,Auto",6,Brand(row,subtitle),badge);
+                    Control left=status==null?T("无需安装",12,Muted):ActionFor(status);
+                    var open=Btn(agentOnly?"查看说明":n>0?$"连接 {n}  ›":"配置 API  ›",()=>{if(agentOnly)Tab(2,row.Tool);else EditGateway(row);},2);
+                    var box=Panel(Stack(10,heading,Cols("*,Auto",2,left,open)),14);
                     box.Cursor=new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
                     box.PointerEntered+=(_,_)=>{box.BorderBrush=B("#7A99F2");box.Background=B("#FAFBFF");};
                     box.PointerExited+=(_,_)=>{box.BorderBrush=B(Line);box.Background=B("#FFFFFF");};
-                    box.PointerReleased+=(_,e)=>{if(!e.Handled&&e.InitialPressMouseButton==Avalonia.Input.MouseButton.Left)EditGateway(row);};
-                    cells.Add(box);
-                }
-                list.Children.Add(Cols("*,*,*",13,cells.ToArray()));
+                    box.PointerReleased+=(_,e)=>{
+                        if(e.Handled||e.InitialPressMouseButton!=Avalonia.Input.MouseButton.Left||
+                           e.Source is Visual v&&(v is Button||v.FindAncestorOfType<Button>()!=null))return;
+                        if(status!=null&&e.Source is Visual source&&(source==badge||badge.IsVisualAncestorOf(source))){
+                            Manage(status);return;
+                        }
+                        if(agentOnly)Tab(2,row.Tool);else EditGateway(row);
+                    };
+                    box.Margin=new Thickness(6);
+                    list.Children.Add(box);
             }
         }
-        filter.TextChanged+=(_,_)=>List();List();Body.Children.Add(list);
-        Body.Children.Add(Panel(Cols("*,Auto",10,Stack(3,T("需要安装到电脑？",15,Ink,true),T("查看已审核的 Agent 工具和本地推理包。",13,Muted)),Btn("前往安装中心",()=>Tab(2))),14));
+        filter.TextChanged+=(_,_)=>{inventoryQuery=Val(filter);List();};
+        List();
+        Body.Children.Add(Cols("*,Auto",8,bar,Row(6,filter,Btn("刷新",Draw,2))));
+        Body.Children.Add(T("检测常用工具目录和本平台安装的模型包。安装需已审核的离线包，API 连接需单独配置。",13,Muted));
+        Body.Children.Add(list);
+    }
+    async void LocalHelp()
+    {
+        var info=Stack(10,T("01    不用密钥，先体验日报",16,Ink,true),
+            T("点击下方「体验示例」，进入「工作日报」，勾选两条虚构记录，点「预览并授权」和「授权一次并生成」。退出示例后清空。"),
+            Rule(),T("02    用自己的记录整理工作",16,Ink,true),
+            T("在「我的分身」允许使用测试结果。在「工作记录」新建测试结果，例如「SPI 回环测试 100 次，失败 2 次」。到「工作日报」选择该记录，用本地模板生成，核对后保存。"),
+            Rule(),T("03    已有本机推理服务时",16,Ink,true),
+            T("例如已通过本平台安装通义千问包，在「查看位置」找到 Start-Local.cmd 并手动启动。点「配置本机连接」，核对模型 ID 为 qwen、地址为 http://127.0.0.1:8080/v1。"),
+            T("先测试连接，只开启分身问答，保存后在「我的分身」允许调用。试问「给出三个 SPI 回环测试失败的排查步骤」。仅安装命令行工具无法提供该服务。",13,Muted));
+        var w=Popup("本机示例",info,590);
+        info.Children.Add(Row(8,Btn("关闭",()=>w.Close()),Btn("体验示例",()=>{w.Close();ToggleDemo();},1)));
+        await w.ShowDialog(this);
     }
     void SavedConnections()
     {

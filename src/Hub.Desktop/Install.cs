@@ -10,61 +10,84 @@ namespace Hub.Desktop;
 public partial class MainWindow
 {
     readonly string packageRoot=PackageCenter.Catalog;
+    LocalStatus Status(PackageSpec item)=>LocalInventory.Check(item,state.Installs.GetValueOrDefault(item.Id));
+    static Border StateBadge(LocalStatus? status)=>status switch{
+        null=>Badge("仅 API"),
+        {Found:true}=>Badge("已安装",Green,"#E1F6EF"),
+        {Incomplete:true}=>Badge("需修复",Red,"#FDEEEF"),
+        _=>Badge("未安装","#66738B","#EFF2F7")
+    };
+    static bool Supported=>OperatingSystem.IsWindows()&&System.Runtime.InteropServices.RuntimeInformation.OSArchitecture==System.Runtime.InteropServices.Architecture.X64;
+    Approval? GetApproval(PackageSpec item,out string message)
+    {
+        try{
+            var approval=PackageCenter.Inspect(packageRoot,item);
+            message=!Supported?"仅支持 Windows x64":approval==null?"暂无已审核的安装包":"已上架  ·  "+approval.Version+"  /  "+approval.Reviewer;
+            return Supported?approval:null;
+        }catch{message="审核清单无效或无法读取，已阻止安装";return null;}
+    }
+    void Manage(LocalStatus status)
+    {
+            var item=status.Item;
+            var current=Status(item);
+            if(current.Found){Installed(item,current.Folder!,current.External);return;}
+            if(status.Found){Draw();return;}
+            var approval=GetApproval(item,out string message);
+            if(approval!=null)InstallDialog(item,approval);
+            else ShowRequirements(item,message);
+    }
+    Button ActionFor(LocalStatus status)
+    {
+        var item=status.Item;
+        var button=Btn(status.Found?"查看位置":status.Incomplete?"重新安装":"安装",()=>Manage(status),status.Found?2:0);
+        button.Name=(status.Found?"Location_":"Install_")+item.Id;
+        if(!status.Found){
+            button.Padding=new Thickness(12,5);
+            GetApproval(item,out var hint);
+            ToolTip.SetTip(button,hint);
+        }
+        return button;
+    }
     void InstallerPage()
     {
-        var top=Stack(6,T("离线安装中心",20,Ink,true),T("选择已审核的 Windows x64 便携包，只需填写安装目录。不会启动工具、获取密钥或授予数据权限。",13,Muted));
+        var top=Stack(6,T("离线安装中心",20,Ink,true),T("已安装的项目可查看位置。仅安装审核通过的便携包，不自动启动或授权。",13,Muted));
         Body.Children.Add(Cols("*,Auto",12,top,Btn("刷新目录",Draw)));
-        Body.Children.Add(Panel(Stack(5,T("公司审核目录",13,Blue,true),T(packageRoot,13,Ink),
-            T("请由管理员发布对应的 ZIP 和审核清单。只有已通过校验的包才能安装。",12,Muted)),14,Tint,null));
+        Body.Children.Add(Panel(Stack(5,T("公司审核目录",13,Blue,true),T(packageRoot,13,Ink)),14,Tint,null));
         foreach(bool isModel in new[]{false,true}.OrderByDescending(m=>PackageCenter.Tools.Any(t=>t.Id==highlight&&(t.Model!=null)==m)))
         {
-            Body.Children.Add(Stack(5,T(isModel?"本地模型与推理环境":"Agent 工具",17,Ink,true),
-                T(isModel?"包含 GGUF 权重和 llama.cpp 推理服务，安装后由本人启动。":"安装独立命令行工具。它们不继承分身身份或当前模型连接。",13,Muted)));
+            Body.Children.Add(Stack(5,T(isModel?"本地模型与推理环境":"Agent 工具与服务",17,Ink,true),
+                T(isModel?"检查本平台安装的模型权重、推理程序和启动入口。":"本机检测只说明文件存在，未验证登录或运行状态。",13,Muted)));
             var group=Stack(10);
             foreach(var item in PackageCenter.Tools.Where(p=>(p.Model!=null)==isModel).OrderByDescending(p=>p.Id==highlight))
             {
-                bool bad=false;Approval? approval=null;
-                try{approval=PackageCenter.Inspect(packageRoot,item);}catch{bad=true;}
-                var installed=state.Installs.GetValueOrDefault(item.Id);
-                bool found=installed!=null&&File.Exists(Path.Combine(installed,item.Entry));
-                bool available=approval!=null&&OperatingSystem.IsWindows()&&System.Runtime.InteropServices.RuntimeInformation.OSArchitecture==System.Runtime.InteropServices.Architecture.X64;
-                string caption=bad?"清单无效，已阻止":approval==null?"未上架 · "+item.Id+".zip":!available?"仅限 Windows x64":"已审核  ·  "+approval.Version+"  /  "+approval.Reviewer;
-                var icon=Catalog.FirstOrDefault(x=>x.Tool==item.Id)??(item.Id=="deepseek-harness"?Catalog[0]:Catalog[^1]);
-                var action=Btn("一键安装",()=>InstallDialog(item,approval!),1);
-                if(!available)action=Btn("上架要求",()=>ShowRequirements(item));
-                action.Name="Install_"+item.Id;
-                var controls=Row(8);
-                if(found)controls.Children.Add(Btn("查看位置",()=>Installed(item,installed!),2));
-                controls.Children.Add(action);
-                var label=Stack(4,T(item.Title,15,Ink,true),T(caption,12,bad?Red:available?Green:Muted));
-                if(found)label.Children.Add(T("已在本机安装",12,Green));
-                else if(installed!=null)label.Children.Add(T("原安装目录未找到",12,Red));
-                else if(item.Model==null&&ExistingTool(item))label.Children.Add(T("检测到已有命令，未自动接管",12,Green));
+                var status=Status(item);
+                var approval=GetApproval(item,out var caption);
+                if(status.Found)caption=status.External?"本机已有  ·  独立安装":"通过 AI-HUB-DJI 安装";
+                else if(status.Incomplete)caption="原目录或文件缺失  ·  "+caption;
+                var icon=Catalog.First(x=>x.Tool==item.Id);
+                var label=Stack(4,T(item.Title,15,Ink,true),T(caption,12,status.Incomplete?Red:Muted));
+                var controls=Row(14,StateBadge(status),ActionFor(status));
+                if(status.Found&&approval!=null)
+                    controls.Children.Add(Btn("另装一份",()=>InstallDialog(item,approval),2));
                 group.Children.Add(Panel(Cols("Auto,*,Auto",13,Mark(icon),label,controls),14,"#FFFFFF",highlight==item.Id?Blue:Line));
             }
             Body.Children.Add(group);
         }
     }
-    async void ShowRequirements(PackageSpec item)
+    async void ShowRequirements(PackageSpec item,string message)
     {
         var target=Input(packageRoot,"",1500);target.IsReadOnly=true;
-        var info=Stack(14,T(item.Title,16,Blue,true),T("审核通过后，管理员将两份文件部署到此只读目录。",14),
+        var info=Stack(14,T(message,16,Red,true),T("请管理员审核后将以下两份文件放入本机审核目录。已有离线包时，无需连接公司内网即可安装。",14),
             target,T(item.Id+".zip    +    "+item.Id+".json",14,Ink,true),
             T("ZIP 根目录需要 "+item.Entry+(item.Model==null?" 和配套运行文件。":"、配套运行库与 model.gguf。程序会生成本地启动入口。")),
-            T("请使用随包的管理员指引，完成审核后点击刷新目录。本程序不会下载公网包。",13,Muted));
-        var dialog=Popup("上架要求",info);info.Children.Add(Btn("知道了",()=>dialog.Close(),1));
+            T("就绪后点击刷新，再选择安装。本程序不会从公网下载软件。",13,Muted));
+        var dialog=Popup("安装 "+item.Title,info);info.Children.Add(Btn("知道了",()=>dialog.Close(),1));
         await dialog.ShowDialog(this);
     }
-    static bool ExistingTool(PackageSpec item)
-    {
-        if(!OperatingSystem.IsWindows())return false;
-        var bin=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"npm");
-        return File.Exists(Path.Combine(bin,Path.GetFileNameWithoutExtension(item.Entry)+".cmd"));
-    }
-    async void Installed(PackageSpec item,string folder)
+    async void Installed(PackageSpec item,string folder,bool external=false)
     {
         var where=Input(folder,"",1000);where.IsReadOnly=true;
-        var p=Stack(11,Field("安装目录",where),T("入口文件   "+item.Entry,14,Blue,true));
+        var p=Stack(11,Field(external?"本机已有工具目录（独立安装）":"安装目录",where),T("入口文件   "+item.Entry,14,Blue,true));
         if(item.Model!=null){
             p.Children.Add(T("在上面的文件夹中双击 Start-Local.cmd，等待服务就绪。生成的服务只监听本机 127.0.0.1:8080。结束请关闭该终端。只在可信单用户电脑上运行。",14));
             p.Children.Add(T("模型 ID   "+item.Model+"     ·     不需要 API Key",13,Muted));
@@ -118,6 +141,7 @@ public partial class MainWindow
             if(done==null)return;
             var dirs=new Dictionary<string,string>(state.Installs){[item.Id]=done.Folder};
             bool saved=Commit(state with{Installs=dirs},status);
+            if(section==0&&inventoryFilter==2)inventoryFilter=1;
             w.Close();Draw();
             if(!saved)await Info("文件已安装，但未能保存目录记录。"+done.Folder);
             Installed(item,done.Folder);

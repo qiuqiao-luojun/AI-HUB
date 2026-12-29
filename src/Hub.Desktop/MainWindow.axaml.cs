@@ -159,7 +159,7 @@ public partial class MainWindow : Window
         for(int i=0;i<4;i++)Nav(i,Menu);
         Nav(4,Foot);Foot.Children.Add(Rule());
         Foot.Children.Add(Row(10,Panel(T("H",15,"#FFFFFF",true),10,"#243E78",null,10),
-            Stack(3,T("个人版   v0.1.1",13,Ink,true),T(Demo?"示例 · 仅内存":"本地工作空间",12,Muted))));
+            Stack(3,T("个人版   v0.1.2",13,Ink,true),T(Demo?"示例 · 仅内存":"本地工作空间",12,Muted))));
         var toggle=Btn(Demo?"退出示例":"体验示例",ToggleDemo,Demo?1:0);
         Heading.Content=Cols("*,Auto",10,Stack(3,T(Names[page],20,Ink,true),T(Me.Project,12,Muted)),
             Row(13,Badge(Demo?"●  虚构数据":Ready?"●  已配置模型":"●  离线可用",Green,"#E4F6F0"),toggle));

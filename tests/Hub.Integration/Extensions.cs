@@ -63,6 +63,12 @@ internal static partial class Program
         catch(InvalidOperationException){Pass("no overwrite",true);}
         var result=await PackageCenter.Install(folder,local,llm,output,null,default);
         Pass("model + runtime",File.ReadAllText(Path.Combine(result.Folder,"Start-Local.cmd")).Contains("127.0.0.1")&&File.Exists(Path.Combine(result.Folder,"model.gguf")));
+        Pass("installed package",LocalInventory.Check(local,result.Folder).Found);
+        File.WriteAllText(Path.Combine(result.Folder,"model.gguf"),"XXXX");
+        Pass("invalid weights",LocalInventory.Check(local,result.Folder).Incomplete);
+        File.Delete(Path.Combine(result.Folder,"model.gguf"));
+        Pass("missing weights",!LocalInventory.Check(local,result.Folder).Found);
+        Pass("uninstalled package",LocalInventory.Check(local,null).Label=="未安装");
         var blocked=PackageCenter.Tools.First(x=>x.Id=="glm");
         var record=Fixture(folder,blocked,true);
         try{await PackageCenter.Install(folder,blocked,record,output,null,default);throw new Exception("unsafe path");}

@@ -2,7 +2,9 @@
 
 ## 员工体验
 
-「模型设置 → 安装中心」读取本机 %ProgramFiles%\AI-HUB-DJI\Approved 下的公司已审包。已上架的条目可选「一键安装」，填写或浏览安装父目录，再点「确认安装」。在所选位置下创建“包名-版本”目录。未上架时显示「上架要求」，可查看所需文件。检测到 npm 命令只表示存在命令入口，应用不读取它的配置或凭据。
+「模型设置 → 安装中心」读取本机 %ProgramFiles%\AI-HUB-DJI\Approved 下的公司已审包。模型库或安装中心里已上架的条目可选「安装」，填写或浏览安装父目录，再点「确认安装」。在所选位置下创建“包名-版本”目录。缺少审核包时，点安装会显示所需文件。不会从公网直接拉取。已有包损坏时，选择新目录重新安装。
+
+使用「刷新」重新检查。Windows 版优先检查本应用记录的安装目录。模型包需要非空的推理程序和启动脚本，以及带 GGUF 文件头的权重文件。不会遍历全盘或将第三方管理的权重当成本平台的安装包。也会检查 Codex CLI、Claude Code 和 Ollama 在常见 npm、用户目录、默认目录或本机 PATH 下的 Windows 可执行文件。DeepSeek Harness 只检查本应用安装记录以及名为 DeepSeek Harness 的默认程序目录。独立安装只显示文件所在位置，不运行工具、不读取密钥。非标准位置或目录链接可能无法识别。检测不证明程序可用或完整可信，仍需用户确认来源和服务状态。
 
 ## 制包及上架
 
@@ -12,6 +14,7 @@
 |---|---|
 | codex | codex.exe 和完整依赖 |
 | claude-code | claude.exe 和完整依赖 |
+| ollama | ollama.exe 和配套运行文件，需另外准备模型 |
 | deepseek-harness | deepseek.exe 和完整依赖，入口名称是本应用的打包约定 |
 | deepseek、qwen、glm、llama、custom | 每份包包含单文件 model.gguf 和匹配的 llama-server.exe 及 DLL |
 

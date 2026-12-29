@@ -2,7 +2,7 @@
 # Produces a staging directory only. No installation, no network, no auto-elevation.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('codex','claude-code','deepseek-harness','deepseek','qwen','llama','glm','custom')][string]$Id,
+    [Parameter(Mandatory)][ValidateSet('codex','claude-code','deepseek-harness','ollama','deepseek','qwen','llama','glm','custom')][string]$Id,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,46}[A-Za-z0-9]$')][string]$Version,
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Reviewer,
     [Parameter(Mandatory)][string]$Archive,
@@ -15,7 +15,7 @@ $file=Get-Item -LiteralPath $Archive
 if ($file.Extension -ne '.zip' -or $file.PSIsContainer) {throw 'Expected a reviewed ZIP.'}
 if ([string]::IsNullOrWhiteSpace($Reviewer) -or $Reviewer.Length -gt 100) {throw 'Reviewer required.'}
 if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne $ReviewedSha256) {throw 'Hash mismatch.'}
-$entries=@{'codex'='codex.exe';'claude-code'='claude.exe';'deepseek-harness'='deepseek.exe'}
+$entries=@{'codex'='codex.exe';'claude-code'='claude.exe';'deepseek-harness'='deepseek.exe';'ollama'='ollama.exe'}
 $required=if ($entries.ContainsKey($Id)) { @($entries[$Id]) } else { @('llama-server.exe','model.gguf') }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead($file.FullName)
