@@ -1,0 +1,15 @@
+{
+  "solution": {
+    "projects": [
+      "src\\Hub.Agents\\Hub.Agents.csproj",
+      "src\\Hub.Connectors\\Hub.Connectors.csproj",
+      "src\\Hub.Core\\Hub.Core.csproj",
+      "src\\Hub.Memory\\Hub.Memory.csproj",
+      "src\\Hub.Models\\Hub.Models.csproj",
+      "src\\Hub.Permission\\Hub.Permission.csproj",
+      "samples\\Hub.Demo\\Hub.Demo.csproj",
+      "tests\\Hub.Checks\\Hub.Checks.csproj"
+    ],
+    "path": "AI-HUB-DJI.sln"
+  }
+}

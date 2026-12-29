@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Hub.Desktop.MainWindow" Title="AI-HUB-DJI" Width="1180" Height="822"
+        MinWidth="940" MinHeight="610" Background="#F5F7FB" WindowStartupLocation="CenterScreen">
+  <Grid x:Name="Shell" ColumnDefinitions="208,*">
+    <Border Background="#FFFFFF" BorderBrush="#E1E6F0" BorderThickness="0,0,1,0" Padding="16,26,16,20">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="11" Margin="8,0,0,34">
+          <Border Width="35" Height="35" CornerRadius="10" Background="#3359DC">
+            <Path Stroke="White" StrokeThickness="3.4" Data="M10,8 L10,27 M25,8 L25,27 M10,20 L25,15"/>
+          </Border>
+          <TextBlock Text="AI-HUB-DJI" FontWeight="Bold" FontSize="19" VerticalAlignment="Center" Foreground="#162749"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1" x:Name="Menu" Spacing="6" />
+        <StackPanel Grid.Row="2" x:Name="Foot" Spacing="10"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+      <Border Padding="30,17" BorderBrush="#E3E8F2" BorderThickness="0,0,0,1" Background="White">
+        <ContentControl x:Name="Heading" HorizontalContentAlignment="Stretch"/>
+      </Border>
+      <ScrollViewer Grid.Row="1" x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="Body" Spacing="20" Margin="30,24,30,34"/>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

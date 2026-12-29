@@ -1,0 +1,40 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "准备完整工程 · SDK 10",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/Prepare.ps1"
+      ],
+      "osx": {
+        "command": "pwsh"
+      },
+      "linux": {
+        "command": "pwsh"
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "准备核心工程 · SDK 9 练习",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}/scripts/Prepare.ps1",
+        "-Practice"
+      ],
+      "osx": {
+        "command": "pwsh"
+      },
+      "linux": {
+        "command": "pwsh"
+      },
+      "problemMatcher": "$msCompile"
+    }
+  ]
+}

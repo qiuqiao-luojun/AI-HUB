@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Hub.Core/Hub.Core.csproj" />
+    <ProjectReference Include="../Hub.Models/Hub.Models.csproj" />
+    <ProjectReference Include="../Hub.Permission/Hub.Permission.csproj" />
+    <ProjectReference Include="../Hub.Agents/Hub.Agents.csproj" />
+    <ProjectReference Include="../Hub.Memory/Hub.Memory.csproj" />
+    <ProjectReference Include="../Hub.Storage/Hub.Storage.csproj" />
+    <ProjectReference Include="../Hub.Connectors/Hub.Connectors.csproj" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+
+  <!-- Windows Explorer does not inherit the SDK selected in a developer shell.
+       Keep a private runtime only for local x64 Debug builds using a private SDK. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' and '$(NETCoreSdkRuntimeIdentifier)' == 'win-x64'
+                            and '$(RuntimeIdentifier)' == '' and '$(SelfContained)' != 'true'">
+    <_HubFx>$(BundledNETCoreAppPackageVersion)</_HubFx>
+    <_HubLocalRuntime Condition="Exists('$(NetCoreRoot)host/fxr/$(_HubFx)/hostfxr.dll')
+                             and Exists('$(NetCoreRoot)shared/Microsoft.NETCore.App/$(_HubFx)/coreclr.dll')
+                             and !Exists('$(ProgramW6432)/dotnet/shared/Microsoft.NETCore.App/$(_HubFx)/coreclr.dll')">true</_HubLocalRuntime>
+  </PropertyGroup>
+  <Target Name="CopyHubDebugRuntime" AfterTargets="Build"
+          Condition="'$(_HubLocalRuntime)' == 'true' and '$(UseAppHost)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_HubRuntimeFile Include="$(NetCoreRoot)shared/Microsoft.NETCore.App/$(_HubFx)/**/*" />
+      <_HubNotice Include="$(NetCoreRoot)LICENSE.txt;$(NetCoreRoot)ThirdPartyNotices.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_HubRuntimeFile)"
+          DestinationFolder="$(TargetDir)_dotnet/shared/Microsoft.NETCore.App/$(_HubFx)/%(_HubRuntimeFile.RecursiveDir)"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(NetCoreRoot)host/fxr/$(_HubFx)/hostfxr.dll"
+          DestinationFolder="$(TargetDir)_dotnet/host/fxr/$(_HubFx)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_HubNotice)" DestinationFolder="$(TargetDir)_dotnet" SkipUnchangedFiles="true"
+          Condition="Exists('%(_HubNotice.Identity)')" />
+  </Target>
+  <Target Name="ConfigureHubDebugHost" AfterTargets="CopyHubDebugRuntime"
+          Condition="'$(_HubLocalRuntime)' == 'true' and '$(UseAppHost)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          Inputs="$(MSBuildProjectFullPath);$(AppHostSourcePath);$(AppHostIntermediatePath);@(IntermediateAssembly)"
+          Outputs="$(TargetDir)$(AssemblyName).exe;$(IntermediateOutputPath)hub-host.stamp">
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(TargetDir)$(AssemblyName).exe"
+                   AppBinaryName="$(TargetFileName)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="true"
+                   DotNetSearchLocations="AppRelative;EnvironmentVariable;Global"
+                   AppRelativeDotNet="_dotnet" />
+    <Touch Files="$(IntermediateOutputPath)hub-host.stamp" AlwaysCreate="true" />
+  </Target>
+</Project>

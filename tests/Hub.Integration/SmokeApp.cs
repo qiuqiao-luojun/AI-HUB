@@ -1,0 +1,85 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Avalonia.Interactivity;
+using Hub.Desktop;
+
+namespace Hub.Integration;
+public sealed class SmokeApp : Application
+{
+    public override void Initialize(){RequestedThemeVariant=ThemeVariant.Light;Styles.Add(new StyleInclude(new Uri("avares://Hub.Desktop/")){Source=new Uri("avares://Hub.Desktop/HubStyles.axaml")});}
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if(ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime lifetime) return;
+        var root=Directory.CreateTempSubdirectory("HubUi-");
+        var file=Path.Combine(root.FullName,"test.db");
+        int calls=0;
+        var main=new MainWindow(file,()=>{
+            calls++;
+            return new Mock("application/json","{\"choices\":[{\"message\":{\"content\":\"已收到提问\"}}]}");
+        });
+        lifetime.MainWindow=main;
+        Dispatcher.UIThread.Post(async ()=>{
+            try{
+                await Task.Delay(650);
+                void Snap(string name)
+                {
+                    if(Environment.GetEnvironmentVariable("HUB_RENDER") is not string dir)return;
+                    var w=lifetime.Windows.Last();
+                    using var bmp=new RenderTargetBitmap(new PixelSize((int)w.Bounds.Width,(int)w.Bounds.Height));
+                    bmp.Render(w);bmp.Save(Path.Combine(dir,name+".png"),PngBitmapEncoderOptions.Default);
+                }
+                async Task Click(string name)
+                {
+                    var w=lifetime.Windows.Last();
+                    var items=w.GetVisualDescendants().OfType<Button>().Where(b=>b.IsVisible&&b.IsEnabled);
+                    var button=items.First(b=>b.Content as string==name||b.GetVisualDescendants().OfType<TextBlock>().Any(t=>t.Text==name));
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Task.Delay(200);Console.WriteLine("PASS "+name);
+                }
+                Snap("home");await Click("体验示例");Snap("example");await Click("工作日报");Snap("pick");
+                foreach(var check in main.GetVisualDescendants().OfType<CheckBox>().Where(x=>x.IsEnabled))check.IsChecked=true;
+                await Click("预览并授权  →");Snap("confirm");await Click("授权一次并生成");Snap("draft");
+                await Click("保存到本机");await Click("关闭");await Click("查看");await Click("关闭");
+                await Click("退出示例");if(File.Exists(file))throw new Exception("Example persisted");
+                await Click("我的分身");await Click("编辑分身与权限");Snap("person");
+                lifetime.Windows.Last().GetVisualDescendants().OfType<CheckBox>().First().IsChecked=true;
+                await Click("保存分身");await Click("工作记录");await Click("＋  新建记录");
+                lifetime.Windows.Last().GetVisualDescendants().OfType<TextBox>().First(t=>t.AcceptsReturn).Text="测试日志";
+                await Click("保存记录");await Click("工作日报");Snap("journal");
+                main.GetVisualDescendants().OfType<CheckBox>().First(x=>x.IsEnabled).IsChecked=true;
+                await Click("预览并授权  →");await Click("授权一次并生成");await Click("保存到本机");await Click("关闭");
+                await Click("模型设置");Snap("settings");
+                var stored=new Hub.Storage.LocalJournal(file).Read<Hub.Core.Workspace>()!;
+                if(stored.Reports.Single().Text.Contains("测试日志")&&stored.Entries.Length==1)Console.WriteLine("PASS report roundtrip");
+                else throw new Exception("Missing report");
+                var fields=main.GetVisualDescendants().OfType<TextBox>().ToArray();
+                fields[0].Text="https://test.invalid/v1";
+                fields[1].Text="mock";
+                await Task.Delay(100);
+                fields[2].Text="sentinel_secret_no_save";
+                await Click("保存设置");await Click("知道了");
+                await Click("我的分身");await Click("编辑分身与权限");
+                lifetime.Windows.Last().GetVisualDescendants().OfType<CheckBox>().Last().IsChecked=true;
+                await Click("保存分身");
+                main.GetVisualDescendants().OfType<TextBox>().First(t=>t.AcceptsReturn).Text="如何验证？";
+                await Task.Delay(100);
+                await Click("预览并提问");await Click("取消");
+                if(calls!=0)throw new Exception("request before approval");
+                await Click("预览并提问");await Click("授权一次并发送");
+                await Task.Delay(400);
+                if(calls!=1||!main.GetVisualDescendants().OfType<TextBlock>().Any(t=>t.Text=="已收到提问"))
+                    throw new Exception("mock reply missing");
+                if(System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(file)).Contains("sentinel_secret_no_save"))
+                    throw new Exception("key written to storage");
+                Console.WriteLine("PASS cancel, approved request, in-memory credentials");
+                File.Delete(file);root.Delete();lifetime.Shutdown(0);
+            }catch(Exception ex){Console.Error.WriteLine(ex);lifetime.Shutdown(1);}
+        });
+        base.OnFrameworkInitializationCompleted();
+    }
+}
