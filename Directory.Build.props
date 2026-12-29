@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Only for running the offline exercise under the existing SDK. -->
+    <TargetFramework Condition="$([System.String]::Copy('$(MSBuildSDKsPath)').Contains('9.0.'))">net9.0</TargetFramework>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
+
+
